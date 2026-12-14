@@ -30,7 +30,7 @@
 const $=id=>document.getElementById(id);
 let lastRows=[],lastPeople=[],lastDays=[],lastAssignments={},lastPeriod='DICEMBRE 2026';
 const standard={2:['05:30','14:00'],3:['06:00','14:00'],4:['14:00','22:00'],5:['14:00','22:30']};
-const statusCols={8:'permesso',9:'ferie',10:'riposo'};
+const statusCols={8:'PERMESSI',9:'FERIE',10:'RIPOSO'};
 function parseTime(s){const m=String(s).match(/(\d{1,2})[:.](\d{2})/);return m?Number(m[1])*60+Number(m[2]):null}
 function hours(a,b){let d=b-a;if(d<0)d+=1440;return d/60}
 function cleanName(s){return String(s).replace(/\([^)]*\)/g,'').replace(/\s+/g,' ').trim().toUpperCase()}
@@ -61,7 +61,7 @@ function processSheet(data,fileName){
  for(let r=3;r<data.length;r++){
   let row=data[r]||[],d=dateObj(row[1]);if(!d)continue;
   let key=dateText(d);dayMap.set(key,d);
-  // Turni 1-6 nelle colonne C-H (indici 2-7).
+  // Turni lavorativi: colonne C-H.
   for(let c=2;c<=7;c++){
    let raw=String(row[c]||'').trim();if(!raw)continue;
    let tm=raw.match(/\((\d{1,2}[:.]\d{2})\s*\/\s*(\d{1,2}[:.]\d{2})\)/);
@@ -72,18 +72,31 @@ function processSheet(data,fileName){
    else{warnings.push(`${key}: ${nm} nel ${c===6?'5°':'6°'} turno senza orario personalizzato.`);continue}
    if(start===null||end===null){warnings.push(`${key}: orario non riconosciuto per ${nm}.`);continue}
    let h=hours(start,end),turn=c-1;
-   let item={date:key,dateObj:d,name:nm,turn:`${turn}° turno`,start,end,hours:h,status:'lavoro'};
+   let item={date:key,dateObj:d,name:nm,turn:`${turn}° turno`,start,end,hours:h,status:'lavoro',site:''};
    found.push(item);people[nm]=(people[nm]||0)+h;
    assignments[nm]??={};assignments[nm][key]=item;
   }
-  // Permessi, ferie e riposi (colonne I-K).
+  // Permessi, ferie e riposi: restano associati al dipendente, mai creati come persone separate.
   for(const [col,label] of Object.entries(statusCols)){
    let raw=String(row[Number(col)]||'').trim();if(!raw)continue;
-   // Una cella può contenere più nominativi separati da /.
-   raw.split('/').map(cleanName).filter(Boolean).forEach(nm=>{
-    people[nm]??=0;assignments[nm]??={};
-    if(!assignments[nm][key])assignments[nm][key]={date:key,dateObj:d,name:nm,turn:label,site:'',start:null,end:null,hours:0,status:label};
-   });
+   if(label==='PERMESSI'){
+    // Esempio del prospetto: "BOVE PERMESSO LUTTO".
+    let m=raw.match(/^(.+?)\s+(PERMESSO(?:\s+.+)?|104(?:\s+.+)?)$/i);
+    if(m){
+     const nm=cleanName(m[1]),desc=m[2].trim().toUpperCase();
+     if(nm){people[nm]??=0;assignments[nm]??={};if(!assignments[nm][key])assignments[nm][key]={date:key,dateObj:d,name:nm,turn:desc,start:null,end:null,hours:0,status:desc,site:''};}
+    }else{
+     raw.split('/').map(cleanName).filter(Boolean).forEach(nm=>{
+      people[nm]??=0;assignments[nm]??={};
+      if(!assignments[nm][key])assignments[nm][key]={date:key,dateObj:d,name:nm,turn:'PERMESSO',start:null,end:null,hours:0,status:'PERMESSO',site:''};
+     });
+    }
+   }else{
+    raw.split('/').map(cleanName).filter(Boolean).forEach(nm=>{
+     people[nm]??=0;assignments[nm]??={};
+     if(!assignments[nm][key])assignments[nm][key]={date:key,dateObj:d,name:nm,turn:label,start:null,end:null,hours:0,status:label,site:''};
+    });
+   }
   }
  }
  lastRows=found;lastPeople=Object.entries(people).sort((a,b)=>a[0].localeCompare(b[0]));
@@ -113,7 +126,7 @@ function isItalianHoliday(d){
 function safeFileName(name){return name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^_+|_+$/g,'')||'Dipendente'}
 async function makeIndividualWorkbook(name,total){
  const wb=new ExcelJS.Workbook();wb.creator='ContaTurni';wb.subject='Riepilogo individuale turni';wb.created=new Date();
- const ws=wb.addWorksheet('Turni',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:1, margins:{left:0.35,right:0.35,top:0.45,bottom:0.45,header:0.2,footer:0.2}}});
+ const ws=wb.addWorksheet('Turni',{pageSetup:{paperSize:wsPaperA4(),orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.35,right:0.35,top:0.45,bottom:0.45,header:0.2,footer:0.2}}});
  ws.columns=[{key:'day',width:15.5},{key:'date',width:18},{key:'shift',width:58},{key:'site',width:57.7}];
  ws.mergeCells('A2:D2');ws.getCell('A2').value=lastPeriod.toUpperCase();
  ws.getCell('A2').font={name:'Times New Roman',size:24,bold:true};
@@ -121,14 +134,14 @@ async function makeIndividualWorkbook(name,total){
  ws.getCell('A2').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFD9E1F2'}};
  ws.getRow(2).height=40;
  ws.mergeCells('A3:B3');ws.mergeCells('C3:D3');
- ws.getCell('A3').value='GIORNO / DATA';ws.getCell('C3').value='TURNO';
- for(const cell of ['A3','B3','C3','D3']){
-  const c=ws.getCell(cell);c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFF0000'}};
-  c.font={name:'Calibri',size:20,bold:true,color:{argb:'FF000000'}};
+ ws.getCell('A3').value='GIORNO / DATA';ws.getCell('C3').value='TURNO / SERVIZIO';
+ for(const addr of ['A3','C3']){
+  const c=ws.getCell(addr);c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFF0000'}};
+  c.font={name:'Calibri',size:20,bold:true,color:{argb:'FFFFFFFF'}};
   c.alignment={horizontal:'center',vertical:'middle',wrapText:true};
   c.border={top:{style:'thin'},bottom:{style:'thin'},left:{style:'thin'},right:{style:'thin'}};
  }
- ws.getRow(3).height=48;
+ ws.getRow(3).height=42;
  let rowNo=4,totalHours=0;
  const records=lastAssignments[name]||{};
  for(const d of lastDays){
@@ -137,13 +150,20 @@ async function makeIndividualWorkbook(name,total){
   if(rec){
    if(rec.status==='lavoro'){
     shift=`${name} (${timeText(rec.start)}/${timeText(rec.end)})`;
+    site=rec.site||'';
     totalHours+=rec.hours;
-   }else shift=rec.status.toUpperCase();
+   }else{
+    shift=String(rec.status||rec.turn||'').toUpperCase();
+    site=rec.site||'';
+   }
   }
   const row=ws.getRow(rowNo);
-  row.values=[weekdayIT(d),d,shift,site];
-  row.height=30;
+  row.getCell(1).value=weekdayIT(d);
+  row.getCell(2).value=d;
   row.getCell(2).numFmt='dd/mm/yyyy';
+  row.getCell(3).value=shift;
+  row.getCell(4).value=site;
+  row.height=30;
   const yellow=d.getDay()===0||d.getDay()===6||isItalianHoliday(d);
   for(let col=1;col<=4;col++){
    const c=row.getCell(col);
@@ -154,11 +174,11 @@ async function makeIndividualWorkbook(name,total){
   }
   rowNo++;
  }
- // Riga vuota come nel modello, poi totale mensile.
- const blank=ws.getRow(rowNo);blank.height=14;rowNo++;
+ // Riga totale: ore lavorate; permessi/riposi sono riportati nelle rispettive date ma non aggiungono ore.
+ const totalRow=ws.getRow(rowNo);
  ws.mergeCells(`A${rowNo}:B${rowNo}`);
- ws.getCell(`C${rowNo}`).value=`TOT. ORE ${String(Math.round(totalHours*100)/100).replace('.',',')}`;
- ws.getCell(`C${rowNo}`).font={name:'Times New Roman',size:20,bold:true,color:{argb:'FF000000'}};
+ ws.getCell(`C${rowNo}`).value='TOTALE ORE LAVORATE';
+ ws.getCell(`C${rowNo}`).font={name:'Times New Roman',size:19,bold:true,color:{argb:'FF000000'}};
  ws.getCell(`C${rowNo}`).alignment={horizontal:'center',vertical:'middle'};
  ws.getCell(`C${rowNo}`).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFF0000'}};
  ws.getCell(`C${rowNo}`).border={top:{style:'medium'},bottom:{style:'medium'},left:{style:'thin'},right:{style:'thin'}};
@@ -166,7 +186,7 @@ async function makeIndividualWorkbook(name,total){
  ws.getCell(`D${rowNo}`).font={name:'Times New Roman',size:18,bold:true};
  ws.getCell(`D${rowNo}`).alignment={horizontal:'center',vertical:'middle'};
  ws.getCell(`D${rowNo}`).border={top:{style:'medium'},bottom:{style:'medium'},left:{style:'thin'},right:{style:'medium'}};
- ws.getRow(rowNo).height=32;
+ ws.getRow(rowNo).height=34;
  ws.views=[{state:'frozen',ySplit:3}];
  ws.pageSetup.printArea=`A2:D${rowNo}`;
  return await wb.xlsx.writeBuffer();
