@@ -6,13 +6,13 @@
 <meta name="theme-color" content="#123b66">
 <meta name="description" content="Conteggio automatico delle ore dei turni">
 <link rel="manifest" href="manifest.webmanifest">
-<title>ContaTurni v3</title>
+<title>ContaTurni v5</title>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#142235;background:#f2f5f9}*{box-sizing:border-box}body{margin:0}.top{background:#123b66;color:white;padding:25px 18px 30px;border-radius:0 0 24px 24px}.top h1{margin:0;font-size:28px}.top p{margin:6px 0 0;color:#dbeafe}.wrap{max-width:760px;margin:auto;padding:16px}.card{background:white;border-radius:18px;padding:17px;margin:12px 0;box-shadow:0 3px 14px #18324b12}.btn{display:block;width:100%;border:0;border-radius:13px;padding:14px;background:#1769aa;color:white;font-size:16px;font-weight:650;margin-top:10px}.btn.secondary{background:#e8f1fa;color:#164a78}.muted{color:#617286;font-size:13px}.drop{border:2px dashed #9bb4cc;border-radius:15px;padding:22px;text-align:center}.summary{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#eef5fc;border-radius:13px;padding:13px}.metric b{display:block;font-size:22px;color:#123b66}.metric span{font-size:12px;color:#617286}.person{padding:12px 0;border-bottom:1px solid #e8edf2;display:flex;justify-content:space-between;gap:10px}.person:last-child{border:0}.hours{font-weight:700;white-space:nowrap}.warning{background:#fff5df;color:#805400;padding:12px;border-radius:12px;font-size:13px}.ok{background:#e9f8ef;color:#17633b;padding:12px;border-radius:12px;font-size:13px}input[type=file]{display:none}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:9px 5px;border-bottom:1px solid #e8edf2}th{color:#617286}.hidden{display:none}.pill{font-size:11px;background:#e8f1fa;color:#164a78;padding:3px 7px;border-radius:20px}
 </style>
 </head>
 <body>
-<header class="top"><h1>⏱️ ContaTurni</h1><p style="font-size:11px;opacity:.8">Versione 3 · date complete e causali unite</p><p>Il conteggio delle ore, senza fare i conti a mano.</p></header>
+<header class="top"><h1>⏱️ ContaTurni</h1><p style="font-size:11px;opacity:.8">Versione 5 · date brevi (01 DIC)</p><p>Il conteggio delle ore, senza fare i conti a mano.</p></header>
 <main class="wrap">
 <section class="card"><h2 style="margin-top:0">Carica il prospetto turni</h2><p class="muted">Carica il file Excel (.xlsx) del prospetto turni.</p><div class="drop">📄<p><b>Scegli il file dei turni</b></p><p class="muted">Seleziona un file Excel dalla memoria del telefono</p><label class="btn" for="file">Seleziona file</label><input id="file" type="file" accept=".xlsx,.xls"></div><p id="status" class="muted" aria-live="polite"></p></section>
 <section id="results" class="hidden">
@@ -143,7 +143,7 @@ function safeFileName(name){return name.normalize('NFD').replace(/[\u0300-\u036f
 async function makeIndividualWorkbook(name,total){
  const wb=new ExcelJS.Workbook();wb.creator='ContaTurni';wb.subject='Riepilogo individuale turni';wb.created=new Date();
  const ws=wb.addWorksheet('Turni',{pageSetup:{paperSize:wsPaperA4(),orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.35,right:0.35,top:0.45,bottom:0.45,header:0.2,footer:0.2}}});
- ws.columns=[{key:'day',width:15.5},{key:'date',width:18},{key:'shift',width:58},{key:'site',width:57.7}];
+ ws.columns=[{key:'day',width:15.5},{key:'date',width:23},{key:'shift',width:58},{key:'site',width:57.7}];
  ws.mergeCells('A2:D2');ws.getCell('A2').value=lastPeriod.toUpperCase();
  ws.getCell('A2').font={name:'Times New Roman',size:24,bold:true};
  ws.getCell('A2').alignment={horizontal:'center',vertical:'middle'};
@@ -175,8 +175,9 @@ async function makeIndividualWorkbook(name,total){
   }
   const row=ws.getRow(rowNo);
   row.getCell(1).value=weekdayIT(d);
-  row.getCell(2).value=d;
-  row.getCell(2).numFmt='dd/mm/yyyy';
+  // Scrive la data come testo: evita ###### nei lettori Excel Android.
+  row.getCell(2).value=`${String(d.getDate()).padStart(2,'0')} ${['GEN','FEB','MAR','APR','MAG','GIU','LUG','AGO','SET','OTT','NOV','DIC'][d.getMonth()]}`;
+  row.getCell(2).numFmt='@';
   row.getCell(3).value=shift;
   row.getCell(4).value=site;
   row.height=30;
