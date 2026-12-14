@@ -6,13 +6,13 @@
 <meta name="theme-color" content="#123b66">
 <meta name="description" content="Conteggio automatico delle ore dei turni">
 <link rel="manifest" href="manifest.webmanifest">
-<title>ContaTurni</title>
+<title>ContaTurni v3</title>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#142235;background:#f2f5f9}*{box-sizing:border-box}body{margin:0}.top{background:#123b66;color:white;padding:25px 18px 30px;border-radius:0 0 24px 24px}.top h1{margin:0;font-size:28px}.top p{margin:6px 0 0;color:#dbeafe}.wrap{max-width:760px;margin:auto;padding:16px}.card{background:white;border-radius:18px;padding:17px;margin:12px 0;box-shadow:0 3px 14px #18324b12}.btn{display:block;width:100%;border:0;border-radius:13px;padding:14px;background:#1769aa;color:white;font-size:16px;font-weight:650;margin-top:10px}.btn.secondary{background:#e8f1fa;color:#164a78}.muted{color:#617286;font-size:13px}.drop{border:2px dashed #9bb4cc;border-radius:15px;padding:22px;text-align:center}.summary{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#eef5fc;border-radius:13px;padding:13px}.metric b{display:block;font-size:22px;color:#123b66}.metric span{font-size:12px;color:#617286}.person{padding:12px 0;border-bottom:1px solid #e8edf2;display:flex;justify-content:space-between;gap:10px}.person:last-child{border:0}.hours{font-weight:700;white-space:nowrap}.warning{background:#fff5df;color:#805400;padding:12px;border-radius:12px;font-size:13px}.ok{background:#e9f8ef;color:#17633b;padding:12px;border-radius:12px;font-size:13px}input[type=file]{display:none}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:9px 5px;border-bottom:1px solid #e8edf2}th{color:#617286}.hidden{display:none}.pill{font-size:11px;background:#e8f1fa;color:#164a78;padding:3px 7px;border-radius:20px}
 </style>
 </head>
 <body>
-<header class="top"><h1>⏱️ ContaTurni</h1><p>Il conteggio delle ore, senza fare i conti a mano.</p></header>
+<header class="top"><h1>⏱️ ContaTurni</h1><p style="font-size:11px;opacity:.8">Versione 3 · date complete e causali unite</p><p>Il conteggio delle ore, senza fare i conti a mano.</p></header>
 <main class="wrap">
 <section class="card"><h2 style="margin-top:0">Carica il prospetto turni</h2><p class="muted">Carica il file Excel (.xlsx) del prospetto turni.</p><div class="drop">📄<p><b>Scegli il file dei turni</b></p><p class="muted">Seleziona un file Excel dalla memoria del telefono</p><label class="btn" for="file">Seleziona file</label><input id="file" type="file" accept=".xlsx,.xls"></div><p id="status" class="muted" aria-live="polite"></p></section>
 <section id="results" class="hidden">
@@ -56,58 +56,74 @@ $('file').addEventListener('change',async e=>{
  try{const buf=await f.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];const data=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});processSheet(data,f.name)}
  catch(err){$('status').textContent='Non riesco a leggere questo file. Verifica che sia un Excel valido.';console.error(err)}
 });
+function splitStatusNames(raw, kind){
+ // Estrae il nominativo e la causale senza creare dipendenti fittizi.
+ let text=String(raw||'').trim();
+ if(!text)return [];
+ if(kind==='PERMESSI'){
+  // Causali scritte dopo il nome: "BOVE PERMESSO LUTTO", "VALENTINO 104".
+  const m=text.match(/^(.+?)\s+(PERMESSO(?:\s+.+)?|104(?:\s+.+)?)$/i);
+  if(m)return [{name:cleanName(m[1]),label:m[2].trim().toUpperCase()}];
+ }
+ // Nelle celle possono esserci più persone separate da /.
+ return text.split('/').map(x=>({name:cleanName(x),label:kind})).filter(x=>x.name);
+}
 function processSheet(data,fileName){
  let found=[],warnings=[],people={},assignments={},dayMap=new Map();
  for(let r=3;r<data.length;r++){
-  let row=data[r]||[],d=dateObj(row[1]);if(!d)continue;
-  let key=dateText(d);dayMap.set(key,d);
-  // Turni lavorativi: colonne C-H.
+  const row=data[r]||[],d=dateObj(row[1]);if(!d)continue;
+  const key=dateText(d);dayMap.set(key,d);
+  // Turni lavorativi: C-H (indici 2-7).
   for(let c=2;c<=7;c++){
-   let raw=String(row[c]||'').trim();if(!raw)continue;
-   let tm=raw.match(/\((\d{1,2}[:.]\d{2})\s*\/\s*(\d{1,2}[:.]\d{2})\)/);
-   let nm=cleanName(raw);if(!nm)continue;
-   let start,end;
+   const raw=String(row[c]||'').trim();if(!raw)continue;
+   const tm=raw.match(/\((\d{1,2}[:.]\d{2})\s*\/\s*(\d{1,2}[:.]\d{2})\)/);
+   const nm=cleanName(raw);if(!nm)continue;
+   let start=null,end=null;
    if(tm){start=parseTime(tm[1]);end=parseTime(tm[2])}
    else if(standard[c]){start=parseTime(standard[c][0]);end=parseTime(standard[c][1])}
    else{warnings.push(`${key}: ${nm} nel ${c===6?'5°':'6°'} turno senza orario personalizzato.`);continue}
    if(start===null||end===null){warnings.push(`${key}: orario non riconosciuto per ${nm}.`);continue}
-   let h=hours(start,end),turn=c-1;
-   let item={date:key,dateObj:d,name:nm,turn:`${turn}° turno`,start,end,hours:h,status:'lavoro',site:''};
+   const h=hours(start,end),item={date:key,dateObj:d,name:nm,turn:`${c-1}° turno`,start,end,hours:h,status:'lavoro',site:''};
    found.push(item);people[nm]=(people[nm]||0)+h;
    assignments[nm]??={};assignments[nm][key]=item;
   }
-  // Permessi, ferie e riposi: restano associati al dipendente, mai creati come persone separate.
-  for(const [col,label] of Object.entries(statusCols)){
-   let raw=String(row[Number(col)]||'').trim();if(!raw)continue;
-   if(label==='PERMESSI'){
-    // Esempio del prospetto: "BOVE PERMESSO LUTTO".
-    let m=raw.match(/^(.+?)\s+(PERMESSO(?:\s+.+)?|104(?:\s+.+)?)$/i);
-    if(m){
-     const nm=cleanName(m[1]),desc=m[2].trim().toUpperCase();
-     if(nm){people[nm]??=0;assignments[nm]??={};if(!assignments[nm][key])assignments[nm][key]={date:key,dateObj:d,name:nm,turn:desc,start:null,end:null,hours:0,status:desc,site:''};}
+  // Colonne I, J, K: permessi, ferie e riposi.
+  const statusColumns=[{col:8,kind:'PERMESSO'},{col:9,kind:'FERIE'},{col:10,kind:'RIPOSO'}];
+  for(const spec of statusColumns){
+   const raw=String(row[spec.col]||'').trim();if(!raw)continue;
+   for(const entry of splitStatusNames(raw,spec.kind)){
+    const nm=entry.name;if(!nm)continue;
+    people[nm]??=0;assignments[nm]??={};
+    // Se esiste già un turno nella stessa data, non lo sovrascrive:
+    // registra comunque l'anomalia per il controllo umano.
+    if(assignments[nm][key] && assignments[nm][key].status==='lavoro'){
+     warnings.push(`${key}: ${nm} compare sia in un turno sia in ${entry.label}. Verificare il prospetto.`);
     }else{
-     raw.split('/').map(cleanName).filter(Boolean).forEach(nm=>{
-      people[nm]??=0;assignments[nm]??={};
-      if(!assignments[nm][key])assignments[nm][key]={date:key,dateObj:d,name:nm,turn:'PERMESSO',start:null,end:null,hours:0,status:'PERMESSO',site:''};
-     });
+     assignments[nm][key]={date:key,dateObj:d,name:nm,turn:entry.label,start:null,end:null,hours:0,status:entry.label,site:''};
     }
-   }else{
-    raw.split('/').map(cleanName).filter(Boolean).forEach(nm=>{
-     people[nm]??=0;assignments[nm]??={};
-     if(!assignments[nm][key])assignments[nm][key]={date:key,dateObj:d,name:nm,turn:label,start:null,end:null,hours:0,status:label,site:''};
-    });
    }
   }
  }
- lastRows=found;lastPeople=Object.entries(people).sort((a,b)=>a[0].localeCompare(b[0]));
- lastDays=[...dayMap.values()].sort((a,b)=>a-b);lastAssignments=assignments;
- let total=found.reduce((s,x)=>s+x.hours,0);
- let title=(data[1]||[]).find(x=>String(x).trim());lastPeriod=title?String(title).trim():'RIEPILOGO TURNI';
+ // Genera l'intero calendario del mese individuato, anche se una riga data manca nel file.
+ const sorted=[...dayMap.values()].sort((a,b)=>a-b);
+ if(sorted.length){
+  const first=sorted[0],last=sorted[sorted.length-1];
+  for(let day=1;day<=new Date(last.getFullYear(),last.getMonth()+1,0).getDate();day++){
+   const d=new Date(first.getFullYear(),first.getMonth(),day);
+   dayMap.set(dateText(d),d);
+  }
+ }
+ lastRows=found;
+ lastPeople=Object.entries(people).sort((a,b)=>a[0].localeCompare(b[0]));
+ lastDays=[...dayMap.values()].sort((a,b)=>a-b);
+ lastAssignments=assignments;
+ const total=found.reduce((s,x)=>s+x.hours,0);
+ const title=(data[1]||[]).find(x=>String(x).trim());lastPeriod=title?String(title).trim():'RIEPILOGO TURNI';
  $('period').textContent=lastPeriod;$('total').textContent=fmt(total);$('count').textContent=lastPeople.length;$('fileName').textContent='File: '+fileName;
  $('people').innerHTML=lastPeople.map(([n,h])=>`<div class="person"><b>${esc(n)}</b><span class="hours">${fmt(h)}</span></div>`).join('')||'<p>Nessun turno trovato.</p>';
  $('warnings').innerHTML=warnings.length?`<div class="warning">${warnings.map(esc).join('<br>')}</div>`:'<div class="ok">Nessun orario mancante nei turni rilevati.</div>';
  $('details').innerHTML=found.map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.turn)}</td><td>${fmt(x.hours)}</td></tr>`).join('');
- $('results').classList.remove('hidden');$('status').textContent=`Lettura completata: ${found.length} turni rilevati. Controlla gli avvisi.`;
+ $('results').classList.remove('hidden');$('status').textContent=`Lettura completata: ${found.length} turni rilevati e ${lastDays.length} date caricate. Controlla gli avvisi.`;
 }
 function makeSheet(rows,headers){return XLSX.utils.aoa_to_sheet([headers,...rows])}
 $('xlsx').onclick=()=>{
