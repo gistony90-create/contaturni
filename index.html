@@ -1,7 +1,12 @@
 <!doctype html>
 <html lang="it">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#123b66"><meta name="description" content="Conteggio automatico delle ore dei turni"><link rel="manifest" href="manifest.webmanifest"><title>ContaTurni</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#123b66">
+<meta name="description" content="Conteggio automatico delle ore dei turni">
+<link rel="manifest" href="manifest.webmanifest">
+<title>ContaTurni</title>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#142235;background:#f2f5f9}*{box-sizing:border-box}body{margin:0}.top{background:#123b66;color:white;padding:25px 18px 30px;border-radius:0 0 24px 24px}.top h1{margin:0;font-size:28px}.top p{margin:6px 0 0;color:#dbeafe}.wrap{max-width:760px;margin:auto;padding:16px}.card{background:white;border-radius:18px;padding:17px;margin:12px 0;box-shadow:0 3px 14px #18324b12}.btn{display:block;width:100%;border:0;border-radius:13px;padding:14px;background:#1769aa;color:white;font-size:16px;font-weight:650;margin-top:10px}.btn.secondary{background:#e8f1fa;color:#164a78}.muted{color:#617286;font-size:13px}.drop{border:2px dashed #9bb4cc;border-radius:15px;padding:22px;text-align:center}.summary{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#eef5fc;border-radius:13px;padding:13px}.metric b{display:block;font-size:22px;color:#123b66}.metric span{font-size:12px;color:#617286}.person{padding:12px 0;border-bottom:1px solid #e8edf2;display:flex;justify-content:space-between;gap:10px}.person:last-child{border:0}.hours{font-weight:700;white-space:nowrap}.warning{background:#fff5df;color:#805400;padding:12px;border-radius:12px;font-size:13px}.ok{background:#e9f8ef;color:#17633b;padding:12px;border-radius:12px;font-size:13px}input[type=file]{display:none}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:9px 5px;border-bottom:1px solid #e8edf2}th{color:#617286}.hidden{display:none}.pill{font-size:11px;background:#e8f1fa;color:#164a78;padding:3px 7px;border-radius:20px}
 </style>
@@ -9,37 +14,180 @@
 <body>
 <header class="top"><h1>⏱️ ContaTurni</h1><p>Il conteggio delle ore, senza fare i conti a mano.</p></header>
 <main class="wrap">
-<section class="card"><h2 style="margin-top:0">Carica il prospetto turni</h2><p class="muted">Prima versione: file Excel (.xlsx) del prospetto. Il supporto PDF verrà aggiunto dopo aver verificato il primo conteggio sul tuo modello.</p><div class="drop">📄<p><b>Scegli il file dei turni</b></p><p class="muted">Seleziona un file Excel dalla memoria del telefono</p><label class="btn" for="file">Seleziona file</label><input id="file" type="file" accept=".xlsx,.xls"></div><p id="status" class="muted" aria-live="polite"></p></section>
+<section class="card"><h2 style="margin-top:0">Carica il prospetto turni</h2><p class="muted">Carica il file Excel (.xlsx) del prospetto turni.</p><div class="drop">📄<p><b>Scegli il file dei turni</b></p><p class="muted">Seleziona un file Excel dalla memoria del telefono</p><label class="btn" for="file">Seleziona file</label><input id="file" type="file" accept=".xlsx,.xls"></div><p id="status" class="muted" aria-live="polite"></p></section>
 <section id="results" class="hidden">
 <div class="card"><h2 id="period">Risultato</h2><div class="summary"><div class="metric"><b id="total">—</b><span>Ore complessive</span></div><div class="metric"><b id="count">—</b><span>Dipendenti rilevati</span></div></div><p class="muted" id="fileName"></p></div>
 <div class="card"><h2>Ore per dipendente</h2><div id="people"></div></div>
 <div class="card"><h2>Controlli da verificare</h2><div id="warnings"></div></div>
-<div class="card"><h2>Dettaglio turni</h2><p class="muted">Controlla i turni letti prima di usare il totale.</p><div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Dipendente</th><th>Turno</th><th>Ore</th></tr></thead><tbody id="details"></tbody></table></div><button class="btn secondary" id="xlsx">Scarica Excel generale</button><button class="btn" id="individual">Scarica Excel individuali (ZIP)</button><p class="muted">L’archivio contiene un file Excel separato per ogni dipendente, con tutti i suoi turni e il totale personale.</p></div>
+<div class="card"><h2>Dettaglio turni</h2><p class="muted">Controlla i turni letti prima di usare il totale.</p><div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Dipendente</th><th>Turno</th><th>Ore</th></tr></thead><tbody id="details"></tbody></table></div><button class="btn secondary" id="xlsx">Scarica Excel generale</button><button class="btn" id="individual">Scarica Excel individuali (ZIP)</button><p class="muted">Ogni file individuale riprende il layout del modello Mariano: intestazione, riga rossa, righe gialle per weekend/festività, bordi, caratteri grandi e totale mensile. Il luogo di servizio resta vuoto se non è presente nel prospetto generale.</p></div>
 </section>
 <footer class="muted" style="text-align:center;padding:15px">ContaTurni · I conteggi automatici vanno sempre verificati prima dell'uso ufficiale.</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
-const $=id=>document.getElementById(id);let lastRows=[],lastPeople=[];
+const $=id=>document.getElementById(id);
+let lastRows=[],lastPeople=[],lastDays=[],lastAssignments={},lastPeriod='DICEMBRE 2026';
 const standard={2:['05:30','14:00'],3:['06:00','14:00'],4:['14:00','22:00'],5:['14:00','22:30']};
-function parseTime(s){const m=s.match(/(\d{1,2})[:.](\d{2})/);return m?Number(m[1])*60+Number(m[2]):null}
+const statusCols={8:'permesso',9:'ferie',10:'riposo'};
+function parseTime(s){const m=String(s).match(/(\d{1,2})[:.](\d{2})/);return m?Number(m[1])*60+Number(m[2]):null}
 function hours(a,b){let d=b-a;if(d<0)d+=1440;return d/60}
-function cleanName(s){return s.replace(/\([^)]*\)/g,'').replace(/\s+/g,' ').trim().toUpperCase()}
-function dateText(v){if(v instanceof Date)return v.toLocaleDateString('it-IT');if(typeof v==='number'){let d=XLSX.SSF.parse_date_code(v);return d?`${String(d.d).padStart(2,'0')}/${String(d.m).padStart(2,'0')}/${d.y}`:''}return String(v||'')}
-$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('status').textContent='Lettura del file in corso…';try{const buf=await f.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];const data=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});processSheet(data,f.name)}catch(err){$('status').textContent='Non riesco a leggere questo file. Verifica che sia un Excel valido.';console.error(err)}});
-function processSheet(data,fileName){let headers=data[2]||[];let found=[];let warnings=[];let people={};
-for(let r=3;r<data.length;r++){let row=data[r]||[];let date=dateText(row[1]);if(!date||!/^\d{2}\/\d{2}\/\d{4}$/.test(date))continue;
-for(let c=2;c<=7;c++){let raw=String(row[c]||'').trim();if(!raw)continue;let nm=cleanName(raw);if(!nm)continue;let tm=raw.match(/\((\d{1,2}[:.]\d{2})\s*\/\s*(\d{1,2}[:.]\d{2})\)/);let start,end;if(tm){start=parseTime(tm[1]);end=parseTime(tm[2])}else if(standard[c]){start=parseTime(standard[c][0]);end=parseTime(standard[c][1])}else{warnings.push(`${date}: ${nm} nel ${c===6?'5°':'6°'} turno senza orario personalizzato.`);continue}
-if(start===null||end===null){warnings.push(`${date}: orario non riconosciuto per ${nm}.`);continue}let h=hours(start,end);let turn=c-1;found.push({date,name:nm,turn:`${turn}° turno`,hours:h,start,end});people[nm]=(people[nm]||0)+h;
-}}
-lastRows=found;lastPeople=Object.entries(people).sort((a,b)=>a[0].localeCompare(b[0]));let total=found.reduce((s,x)=>s+x.hours,0);$('period').textContent=(data[1]||[]).find(x=>String(x).trim())||'Riepilogo turni';$('total').textContent=fmt(total);$('count').textContent=lastPeople.length;$('fileName').textContent='File: '+fileName;$('people').innerHTML=lastPeople.map(([n,h])=>`<div class="person"><b>${esc(n)}</b><span class="hours">${fmt(h)}</span></div>`).join('')||'<p>Nessun turno trovato.</p>';$('warnings').innerHTML=warnings.length?`<div class="warning">${warnings.map(esc).join('<br>')}</div>`:'<div class="ok">Nessun orario mancante nei turni rilevati.</div>';$('details').innerHTML=found.map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.turn)}</td><td>${fmt(x.hours)}</td></tr>`).join('');$('results').classList.remove('hidden');$('status').textContent=`Lettura completata: ${found.length} turni rilevati. Controlla gli avvisi.`;}
+function cleanName(s){return String(s).replace(/\([^)]*\)/g,'').replace(/\s+/g,' ').trim().toUpperCase()}
+function dateObj(v){
+ if(v instanceof Date && !isNaN(v))return new Date(v.getFullYear(),v.getMonth(),v.getDate());
+ if(typeof v==='number'){let d=XLSX.SSF.parse_date_code(v);return d?new Date(d.y,d.m-1,d.d):null}
+ if(typeof v==='string'){let m=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return new Date(+m[3],+m[2]-1,+m[1]);let d=new Date(v);if(!isNaN(d))return new Date(d.getFullYear(),d.getMonth(),d.getDate())}
+ return null;
+}
+function dateText(v){let d=dateObj(v);return d?`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`:''}
+function weekdayIT(d){return ['DOM','LUN','MAR','MER','GIO','VEN','SAB'][d.getDay()]}
 function fmt(h){let mins=Math.round(h*60);return `${Math.floor(mins/60)} h ${String(mins%60).padStart(2,'0')} min`}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function timeText(min){return `${String(Math.floor(min/60)%24).padStart(2,'0')}:${String(min%60).padStart(2,'0')}`}
-function downloadBlob(blob,name){let url=URL.createObjectURL(blob);let a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
+function downloadBlob(blob,name){let url=URL.createObjectURL(blob);let a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+function periodFrom(data){
+ let title=(data[1]||[]).find(x=>String(x).trim());
+ if(title)return String(title).trim();
+ let d=lastDays[0];return d?d.toLocaleDateString('it-IT',{month:'long',year:'numeric'}).toUpperCase():'RIEPILOGO TURNI';
+}
+$('file').addEventListener('change',async e=>{
+ const f=e.target.files[0];if(!f)return;$('status').textContent='Lettura del file in corso…';
+ try{const buf=await f.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];const data=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});processSheet(data,f.name)}
+ catch(err){$('status').textContent='Non riesco a leggere questo file. Verifica che sia un Excel valido.';console.error(err)}
+});
+function processSheet(data,fileName){
+ let found=[],warnings=[],people={},assignments={},dayMap=new Map();
+ for(let r=3;r<data.length;r++){
+  let row=data[r]||[],d=dateObj(row[1]);if(!d)continue;
+  let key=dateText(d);dayMap.set(key,d);
+  // Turni 1-6 nelle colonne C-H (indici 2-7).
+  for(let c=2;c<=7;c++){
+   let raw=String(row[c]||'').trim();if(!raw)continue;
+   let tm=raw.match(/\((\d{1,2}[:.]\d{2})\s*\/\s*(\d{1,2}[:.]\d{2})\)/);
+   let nm=cleanName(raw);if(!nm)continue;
+   let start,end;
+   if(tm){start=parseTime(tm[1]);end=parseTime(tm[2])}
+   else if(standard[c]){start=parseTime(standard[c][0]);end=parseTime(standard[c][1])}
+   else{warnings.push(`${key}: ${nm} nel ${c===6?'5°':'6°'} turno senza orario personalizzato.`);continue}
+   if(start===null||end===null){warnings.push(`${key}: orario non riconosciuto per ${nm}.`);continue}
+   let h=hours(start,end),turn=c-1;
+   let item={date:key,dateObj:d,name:nm,turn:`${turn}° turno`,start,end,hours:h,status:'lavoro'};
+   found.push(item);people[nm]=(people[nm]||0)+h;
+   assignments[nm]??={};assignments[nm][key]=item;
+  }
+  // Permessi, ferie e riposi (colonne I-K).
+  for(const [col,label] of Object.entries(statusCols)){
+   let raw=String(row[Number(col)]||'').trim();if(!raw)continue;
+   // Una cella può contenere più nominativi separati da /.
+   raw.split('/').map(cleanName).filter(Boolean).forEach(nm=>{
+    people[nm]??=0;assignments[nm]??={};
+    if(!assignments[nm][key])assignments[nm][key]={date:key,dateObj:d,name:nm,turn:label,site:'',start:null,end:null,hours:0,status:label};
+   });
+  }
+ }
+ lastRows=found;lastPeople=Object.entries(people).sort((a,b)=>a[0].localeCompare(b[0]));
+ lastDays=[...dayMap.values()].sort((a,b)=>a-b);lastAssignments=assignments;
+ let total=found.reduce((s,x)=>s+x.hours,0);
+ let title=(data[1]||[]).find(x=>String(x).trim());lastPeriod=title?String(title).trim():'RIEPILOGO TURNI';
+ $('period').textContent=lastPeriod;$('total').textContent=fmt(total);$('count').textContent=lastPeople.length;$('fileName').textContent='File: '+fileName;
+ $('people').innerHTML=lastPeople.map(([n,h])=>`<div class="person"><b>${esc(n)}</b><span class="hours">${fmt(h)}</span></div>`).join('')||'<p>Nessun turno trovato.</p>';
+ $('warnings').innerHTML=warnings.length?`<div class="warning">${warnings.map(esc).join('<br>')}</div>`:'<div class="ok">Nessun orario mancante nei turni rilevati.</div>';
+ $('details').innerHTML=found.map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td>${esc(x.turn)}</td><td>${fmt(x.hours)}</td></tr>`).join('');
+ $('results').classList.remove('hidden');$('status').textContent=`Lettura completata: ${found.length} turni rilevati. Controlla gli avvisi.`;
+}
 function makeSheet(rows,headers){return XLSX.utils.aoa_to_sheet([headers,...rows])}
-$('xlsx').onclick=()=>{if(!lastRows.length)return;let wb=XLSX.utils.book_new();let summary=makeSheet(lastPeople.map(([n,h])=>[n,Number(h.toFixed(2)),fmt(h)]),['Dipendente','Ore decimali','Ore e minuti']);XLSX.utils.book_append_sheet(wb,summary,'Riepilogo');let details=makeSheet(lastRows.map(x=>[x.date,x.name,x.turn,timeText(x.start),timeText(x.end),Number(x.hours.toFixed(2)),fmt(x.hours)]),['Data','Dipendente','Turno','Entrata','Uscita','Ore decimali','Ore e minuti']);XLSX.utils.book_append_sheet(wb,details,'Dettaglio turni');downloadBlob(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'ContaTurni-riepilogo.xlsx')};
-$('individual').onclick=async()=>{if(!lastRows.length)return;if(typeof JSZip==='undefined'){alert('Connessione necessaria per preparare gli Excel. Riprova quando sei online.');return}let zip=new JSZip();for(const [name,total] of lastPeople){let rows=lastRows.filter(x=>x.name===name);let wb=XLSX.utils.book_new();let sheetRows=rows.map(x=>[x.date,x.turn,timeText(x.start),timeText(x.end),Number(x.hours.toFixed(2)),fmt(x.hours)]);sheetRows.push(['','','','TOTALE',Number(total.toFixed(2)),fmt(total)]);let ws=makeSheet(sheetRows,['Data','Turno','Entrata','Uscita','Ore decimali','Ore lavorate']);XLSX.utils.book_append_sheet(wb,ws,'Turni');let safe=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^_+|_+$/g,'')||'Dipendente';zip.file(`${safe}.xlsx`,XLSX.write(wb,{bookType:'xlsx',type:'array'}))}let blob=await zip.generateAsync({type:'blob'});downloadBlob(blob,'ContaTurni-Excel-individuali.zip')};
+$('xlsx').onclick=()=>{
+ if(!lastRows.length)return;
+ let wb=XLSX.utils.book_new();
+ let summary=makeSheet(lastPeople.map(([n,h])=>[n,Number(h.toFixed(2)),fmt(h)]),['Dipendente','Ore decimali','Ore e minuti']);
+ XLSX.utils.book_append_sheet(wb,summary,'Riepilogo');
+ let details=makeSheet(lastRows.map(x=>[x.date,x.name,x.turn,timeText(x.start),timeText(x.end),Number(x.hours.toFixed(2)),fmt(x.hours)]),['Data','Dipendente','Turno','Entrata','Uscita','Ore decimali','Ore e minuti']);
+ XLSX.utils.book_append_sheet(wb,details,'Dettaglio turni');
+ downloadBlob(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'ContaTurni-riepilogo.xlsx');
+};
+function isItalianHoliday(d){
+ const m=d.getMonth()+1,day=d.getDate();
+ return (m===1&&day===1)||(m===1&&day===6)||(m===4&&day===25)||(m===5&&day===1)||(m===6&&day===2)||(m===8&&day===15)||(m===11&&day===1)||(m===12&&day===8)||(m===12&&day===25)||(m===12&&day===26);
+}
+function safeFileName(name){return name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^_+|_+$/g,'')||'Dipendente'}
+async function makeIndividualWorkbook(name,total){
+ const wb=new ExcelJS.Workbook();wb.creator='ContaTurni';wb.subject='Riepilogo individuale turni';wb.created=new Date();
+ const ws=wb.addWorksheet('Turni',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:1, margins:{left:0.35,right:0.35,top:0.45,bottom:0.45,header:0.2,footer:0.2}}});
+ ws.columns=[{key:'day',width:15.5},{key:'date',width:18},{key:'shift',width:58},{key:'site',width:57.7}];
+ ws.mergeCells('A2:D2');ws.getCell('A2').value=lastPeriod.toUpperCase();
+ ws.getCell('A2').font={name:'Times New Roman',size:24,bold:true};
+ ws.getCell('A2').alignment={horizontal:'center',vertical:'middle'};
+ ws.getCell('A2').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFD9E1F2'}};
+ ws.getRow(2).height=40;
+ ws.mergeCells('A3:B3');ws.mergeCells('C3:D3');
+ ws.getCell('A3').value='GIORNO / DATA';ws.getCell('C3').value='TURNO';
+ for(const cell of ['A3','B3','C3','D3']){
+  const c=ws.getCell(cell);c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFF0000'}};
+  c.font={name:'Calibri',size:20,bold:true,color:{argb:'FF000000'}};
+  c.alignment={horizontal:'center',vertical:'middle',wrapText:true};
+  c.border={top:{style:'thin'},bottom:{style:'thin'},left:{style:'thin'},right:{style:'thin'}};
+ }
+ ws.getRow(3).height=48;
+ let rowNo=4,totalHours=0;
+ const records=lastAssignments[name]||{};
+ for(const d of lastDays){
+  const key=dateText(d),rec=records[key]||null;
+  let shift='',site='';
+  if(rec){
+   if(rec.status==='lavoro'){
+    shift=`${name} (${timeText(rec.start)}/${timeText(rec.end)})`;
+    totalHours+=rec.hours;
+   }else shift=rec.status.toUpperCase();
+  }
+  const row=ws.getRow(rowNo);
+  row.values=[weekdayIT(d),d,shift,site];
+  row.height=30;
+  row.getCell(2).numFmt='dd/mm/yyyy';
+  const yellow=d.getDay()===0||d.getDay()===6||isItalianHoliday(d);
+  for(let col=1;col<=4;col++){
+   const c=row.getCell(col);
+   c.font={name:'Calibri',size:21,bold:true,color:{argb:'FF000000'}};
+   c.alignment={horizontal:'center',vertical:'middle',wrapText:true};
+   c.border={top:{style:'thin'},bottom:{style:'thin'},left:{style:col===1?'medium':'thin'},right:{style:col===4?'medium':'thin'}};
+   if(yellow)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}};
+  }
+  rowNo++;
+ }
+ // Riga vuota come nel modello, poi totale mensile.
+ const blank=ws.getRow(rowNo);blank.height=14;rowNo++;
+ ws.mergeCells(`A${rowNo}:B${rowNo}`);
+ ws.getCell(`C${rowNo}`).value=`TOT. ORE ${String(Math.round(totalHours*100)/100).replace('.',',')}`;
+ ws.getCell(`C${rowNo}`).font={name:'Times New Roman',size:20,bold:true,color:{argb:'FF000000'}};
+ ws.getCell(`C${rowNo}`).alignment={horizontal:'center',vertical:'middle'};
+ ws.getCell(`C${rowNo}`).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFF0000'}};
+ ws.getCell(`C${rowNo}`).border={top:{style:'medium'},bottom:{style:'medium'},left:{style:'thin'},right:{style:'thin'}};
+ ws.getCell(`D${rowNo}`).value=fmt(totalHours);
+ ws.getCell(`D${rowNo}`).font={name:'Times New Roman',size:18,bold:true};
+ ws.getCell(`D${rowNo}`).alignment={horizontal:'center',vertical:'middle'};
+ ws.getCell(`D${rowNo}`).border={top:{style:'medium'},bottom:{style:'medium'},left:{style:'thin'},right:{style:'medium'}};
+ ws.getRow(rowNo).height=32;
+ ws.views=[{state:'frozen',ySplit:3}];
+ ws.pageSetup.printArea=`A2:D${rowNo}`;
+ return await wb.xlsx.writeBuffer();
+}
+function wsPaperA4(){return 'A4'}
+$('individual').onclick=async()=>{
+ if(!lastPeople.length){alert('Non ci sono dipendenti da esportare.');return}
+ if(typeof JSZip==='undefined'||typeof ExcelJS==='undefined'){alert('Connessione necessaria per preparare gli Excel. Riprova quando sei online.');return}
+ const btn=$('individual');btn.disabled=true;btn.textContent='Preparazione Excel…';
+ try{
+  const zip=new JSZip();
+  for(const [name,total] of lastPeople){
+   const buffer=await makeIndividualWorkbook(name,total);
+   zip.file(`${safeFileName(name)}.xlsx`,buffer);
+  }
+  const blob=await zip.generateAsync({type:'blob'});
+  downloadBlob(blob,'ContaTurni-Excel-individuali.zip');
+ }catch(err){console.error(err);alert('Si è verificato un problema durante la creazione degli Excel individuali. Riprova.')}
+ finally{btn.disabled=false;btn.textContent='Scarica Excel individuali (ZIP)'}
+};
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-</script></body></html>
+</script>
+</body>
+</html>
