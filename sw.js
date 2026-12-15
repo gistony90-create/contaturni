@@ -1,4 +1,4 @@
-const CACHE = 'contaturni-v6';
+const CACHE = 'contaturni-v7';
 const CORE = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', event => {
